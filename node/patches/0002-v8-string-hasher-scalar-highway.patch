@@ -1,0 +1,29 @@
+--- deps/v8/src/strings/string-hasher.cc.orig
++++ deps/v8/src/strings/string-hasher.cc
+@@ -76,13 +76,17 @@
+ }
+ 
+ bool IsOnly8BitSIMD(const uint16_t* chars, unsigned len) {
++  const uint16_t* end = chars + len;
++  // Local patch for the riscv64 build: Node compiles with -march=rv64gc, so Highway
++  // selects its scalar target, which has no 8-lane FixedTag. Skip the vector loop;
++  // the loop below handles every character.
++#if HWY_TARGET != HWY_SCALAR
+   namespace hw = hwy::HWY_NAMESPACE;
+   hw::FixedTag<uint16_t, 8> tag;
+   const size_t stride = hw::Lanes(tag);
+   const auto high_byte_mask = hw::Set(tag, static_cast<uint16_t>(0xFF00));
+   const auto zero = hw::Zero(tag);
+ 
+-  const uint16_t* end = chars + len;
+   while (chars + stride <= end) {
+     const auto data = hw::LoadU(tag, chars);
+     const auto high_bytes = hw::And(data, high_byte_mask);
+@@ -92,6 +96,7 @@
+     }
+     chars += stride;
+   }
++#endif  // HWY_TARGET != HWY_SCALAR
+   // Handle remaining characters.
+   while (chars < end) {
+     if (*chars > 0xFF) {
