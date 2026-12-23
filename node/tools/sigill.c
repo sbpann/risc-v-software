@@ -1,21 +1,32 @@
-// LD_PRELOAD helper: on SIGILL, print the faulting address and the instruction bytes there.
+// LD_PRELOAD helper: on SIGILL, print the faulting address, the instruction bytes there, and
+// which mapped file (if any) the address belongs to.
 #define _GNU_SOURCE
 #include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include <ucontext.h>
-static void h(int sig, siginfo_t *si, void *uc_) {
-  ucontext_t *uc = (ucontext_t *)uc_;
+static void h(int sig, siginfo_t *si, void *uc) {
   unsigned char *pc = (unsigned char *)si->si_addr;
-  char buf[256];
-  unsigned long vtype = 0, vl = 0;
-  int n = snprintf(buf, sizeof buf, "SIGILL pc=%p code=%d bytes=%02x %02x %02x %02x  prev=%02x %02x %02x %02x %02x %02x %02x %02x\n",
-                   (void *)pc, si->si_code, pc[0], pc[1], pc[2], pc[3], pc[-8], pc[-7], pc[-6], pc[-5], pc[-4], pc[-3], pc[-2], pc[-1]);
-  write(2, buf, n);
+  char buf[512];
+  int n = snprintf(buf, sizeof buf, "SIGILL pid=%d pc=%p code=%d bytes=%02x %02x %02x %02x\n",
+                   getpid(), (void *)pc, si->si_code, pc[0], pc[1], pc[2], pc[3]);
+  if (write(2, buf, n)) {}
+  FILE *m = fopen("/proc/self/maps", "r");
+  if (m) {
+    char line[512];
+    while (fgets(line, sizeof line, m)) {
+      unsigned long a, b;
+      if (sscanf(line, "%lx-%lx", &a, &b) == 2 && (unsigned long)pc >= a && (unsigned long)pc < b) {
+        n = snprintf(buf, sizeof buf, "  in mapping: %s  offset in mapping: 0x%lx\n", line, (unsigned long)pc - a);
+        if (write(2, buf, n)) {}
+      }
+    }
+    fclose(m);
+  }
   FILE *f = fopen("/tmp/sigill.bin", "wb");
   if (f) { fwrite(pc - 32, 1, 48, f); fclose(f); }
-  (void)uc; (void)vtype; (void)vl;
+  (void)sig; (void)uc;
   _exit(132);
 }
 __attribute__((constructor)) static void init(void) {

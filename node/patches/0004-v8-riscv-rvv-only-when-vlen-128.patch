@@ -1,0 +1,16 @@
+--- deps/v8/src/codegen/riscv/assembler-riscv.cc.orig
++++ deps/v8/src/codegen/riscv/assembler-riscv.cc
+@@ -109,7 +109,12 @@
+ #ifndef USE_SIMULATOR
+   base::CPU cpu;
+   if (cpu.has_fpu()) supported_.Add(FPU);
+-  if (cpu.has_rvv()) {
++  // Local patch: only use the vector extension when VLEN is 128. V8's 128-bit SIMD code
++  // generator executes `vsetivli zero, 2, e64, mf2` on wider vectors (seen with VLEN=256),
++  // a configuration a processor need not support; it sets vill and the next vector
++  // instruction raises SIGILL. That code is reached from the regexp compiler and from
++  // other generated code, so no single flag switches it off.
++  if (cpu.has_rvv() && cpu.vlen() == 128) {
+     supported_.Add(RISCV_SIMD);
+     vlen_ = cpu.vlen();
+     DCHECK_NE(vlen_, base::CPU::kUnknownVlen);

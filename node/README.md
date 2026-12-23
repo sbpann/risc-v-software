@@ -2,27 +2,34 @@
 
 Upstream: <https://nodejs.org>, source at <https://github.com/nodejs/node>.
 
-**Status: it builds and runs, with three source patches and one build option. No binary is
-published here yet**, because not everything that was tried with it passes (see "Tested").
+**Status (2026-12-23, evening): it builds with GCC and runs, with four source patches. A
+second build that replaces the fourth patch with the proper upstream V8 fixes was still
+compiling when this page was written. No binary is published here yet.**
 
 Node has no official riscv64 build. The unofficial builds
 (<https://unofficial-builds.nodejs.org>) include exactly one 26.x release for riscv64,
-v26.0.0, out of 24. On the SpacemiT K3 that v26.0.0 build prints its version, but its `npm`
-dies with "Illegal instruction". The build made here did exactly the same until the cause was
-found (Problem 3 below), so that crash is not about how the binary was built.
+v26.0.0, out of 24. On the SpacemiT K3 (vector length 256 bits) that v26.0.0 build prints its
+version, but its `npm` dies with "Illegal instruction"; so did the first build made here.
 
-In short, four things stand between the v26.15.1 source and a working Node on this board:
+**Credit, and a correction to an earlier version of this page.** The run-time crash is a known
+V8 bug that V8's RISC-V maintainers fixed in March 2026; Node 26.15.1 still ships a V8
+without the fix. Arch Linux RISC-V's `nodejs` package
+(<https://github.com/felixonmars/archriscv-packages/tree/master/nodejs>) backports those fixes,
+and reading it is what showed this. No new bug report is needed for the crash. What may still
+be unreported is that **Node 26 does not build with GCC on riscv64** (Problems 1 and 2
+below): Arch builds with clang and does not meet them.
 
-| # | Shows up as | Where | Cause | Handled here by |
-|---|---|---|---|---|
-| 1a | compile error | V8 `json-stringifier.cc` | Highway `FixedTag<T,16>` on the scalar target | patch 0001 |
-| 1b | compile error | V8 `string-hasher.cc` | Highway `FixedTag<uint16_t,8>` on the scalar target | patch 0002 |
-| 2 | link error | V8 `macro-assembler-riscv.cc` | template never instantiated explicitly (GCC) | patch 0003 |
-| 3 | "Illegal instruction" at run time | V8's regexp compiler with SIMD | sets a vector configuration (`e64, mf2`) the processor does not support | build option `--v8-options=--no-regexp-simd` |
+| # | Shows up as | Where | Cause | Handled here by | Upstream |
+|---|---|---|---|---|---|
+| 1a | compile error (GCC) | V8 `json-stringifier.cc` | Highway `FixedTag<T,16>` on its scalar target | patch 0001 | not checked |
+| 1b | compile error (GCC) | V8 `string-hasher.cc` | Highway `FixedTag<uint16_t,8>` on its scalar target | patch 0002 | not checked |
+| 2 | link error (GCC) | V8 `macro-assembler-riscv.cc` | template never instantiated explicitly | patch 0003 | not checked |
+| 3 | "Illegal instruction" at run time, VLEN ≠ 128 | V8's RISC-V 128-bit SIMD code generator | sets `e64, mf2`, which the processor rejects | patch 0004 (blunt), or the two upstream commits | **fixed in V8**: `634bfd45`, `cac8aa44` |
+| 4 | "Illegal instruction" with a large WebAssembly module | V8's Wasm lazy-compile jump slots | jump offset silently truncated (probable match, not proven here) | upstream commit | **fixed in V8**: `def38dd3` |
 
 ## Source
 
-Official archive, with the three patches below:
+Official archive, with the patches below:
 
     https://nodejs.org/dist/v26.15.1/node-v26.15.1.tar.xz
 
@@ -52,8 +59,12 @@ and, once that is patched, a second time here:
 #### Cause
 
 1. Node's `common.gypi` compiles riscv64 with `-march=rv64gc`: no vector extension.
-2. With no vector instructions available, Highway selects its scalar target
-   (`hwy::N_SCALAR`), in which a vector has exactly one lane.
+2. With no vector instructions available, Highway uses a fallback target. Its normal fallback
+   is `HWY_EMU128` (128-bit vectors emulated with scalar code), in which this code compiles.
+   But Highway marks that target broken for every GCC older than 16
+   (`HWY_BROKEN_EMU128` in `hwy/detect_targets.h`, citing GCC bug 106322 and a later issue) and
+   then selects `HWY_SCALAR` (`hwy::N_SCALAR`), in which a vector has exactly one lane. **So
+   this is specific to GCC**; with clang the code compiles, which is how Arch builds it.
 3. Two V8 functions ask for a vector with a fixed number of lanes and have no fallback for
    that target.
 
@@ -184,48 +195,60 @@ get exactly 128 bits out of 256-bit registers it halves LMUL, which is valid for
 32 bits and not for 64-bit ones. That reading of V8's intent was not checked against its source;
 the trap and the `vill` result above were measured.
 
-### Handled here by a build option, not a patch
+### It is not only the regexp compiler
 
-`node` refuses `--no-regexp-simd` in `NODE_OPTIONS`, and a wrapper script does not survive
-tools that start further `node` processes from `process.execPath`. So the default is built in:
+Building with `--v8-options="--no-regexp-simd"` as the default (the flag is refused in
+`NODE_OPTIONS`, and a wrapper script does not survive tools that start `node` from
+`process.execPath`) made `npm` and `pnpm` work. But Vitest then died at the very same
+instruction, `vmv.s.x` after `vsetivli zero, 2, e64, mf2`, in generated code that has nothing
+to do with regular expressions. The faulty sequence comes from V8's shared 128-bit SIMD code
+generator for RISC-V, and no single flag switches all of its users off.
 
-    ./configure --prefix=... --v8-options="--no-regexp-simd"
+### Two ways to handle it
 
-V8's code is unchanged; the feature is only off by default. `node --regexp-simd` turns it back
-on and reproduces the crash, which is convenient for a bug report.
+**The proper fix, already upstream in V8** (found through Arch's package, see the top):
 
-A proper upstream fix would be in V8's RISC-V code generator: use `m1` for 64-bit elements, or
-not enable the 128-bit SIMD paths in this form when VLEN is not 128. Not attempted here.
+- `634bfd45341b` "[riscv] Fix vector lmul calculation for RVV" (2026-03-16)
+- `cac8aa44a153` "[riscv] Fix lmul calculation in SetSimd128Half for VLEN 256/512" (2026-03-18)
+
+Both change `src/codegen/riscv/assembler-riscv.h` and apply to the V8 in Node 26.15.1 (the
+second on top of the first). [`build-with-upstream-fixes.sh`](build-with-upstream-fixes.sh)
+builds that way, together with `def38dd3f872` "[riscv] Replace JAL with AUIPC/JALR in lazy
+compile jump slots" (2026-08-27). Because they change a header that much of V8 includes, it
+is a rebuild of hours. **Result not yet known.**
+
+**The blunt workaround used first, `0004-v8-riscv-rvv-only-when-vlen-128.patch`:** V8 only
+enables the vector extension when the vector length is exactly 128 bits. On this board it then
+generates no vector code at all. It changes one `.cc` file, so it rebuilds in minutes, and it
+is confirmed to work (see "Tested"). Its cost: WebAssembly modules that require SIMD are
+rejected, and nothing is vectorised.
 
 ## Tested
 
-Everything below is with the build option above, on the K3.
+On the K3, with patches 0001 to 0004 and the build option `--v8-options="--no-regexp-simd"`
+(which patch 0004 makes redundant):
 
 | | Result |
 |---|---|
 | `node --version`, JSON, arithmetic, a hot loop, a small WebAssembly module, built-in modules | pass |
 | `npm --version` (11.21.3), `npm install -g pnpm@12.27.0` | pass |
-| a real project with pnpm 12: `pnpm install --frozen-lockfile`, ESLint, TypeScript type check, a plain Node build script | pass |
-| the same project's Vitest 5 tests and Vite 8 build | **fail** |
+| a project with pnpm 12: `pnpm install --frozen-lockfile`, ESLint, TypeScript, a plain Node build script | pass |
+| Vitest 5 on a small package (3 files, 36 tests), with the self-built [Rolldown](../rolldown/) binding | pass |
+| Vitest 5 on a React app (42 files): 1,211 tests pass, 35 skipped | pass, except 2 files that run a Vite build |
+| Vite 8 production build of that app | **fails**: lightningcss has no riscv64 binding either; [being built](../lightningcss/) |
 
-The failures are not in Node's build as such:
+Vite 8 and Vitest 5 need two native add-ons that publish nothing for riscv64, Rolldown and
+lightningcss; see their folders. Rolldown's WebAssembly fallback did not work as a substitute:
+Node died with "Illegal instruction" at an address holding zero bytes, which fits Problem 4 in
+the table at the top (a large Wasm module and a truncated jump), though that was not proven.
 
-1. Vite 8 and Vitest 5 use the Rolldown bundler, which ships a prebuilt native binding per
-   platform and has none for riscv64 (`@rolldown/binding-linux-riscv64-gnu` exists on npm only
-   as a 0.0.0 placeholder): "Cannot find native binding".
-2. Rolldown's fallback is its WebAssembly build, `@rolldown/binding-wasm32-wasi`. pnpm skips it
-   on riscv64 unless told otherwise (`supportedArchitectures: { cpu: [current, wasm32] }`).
-3. With that fallback installed, Node dies with "Illegal instruction" again. This time the
-   faulting address holds zero bytes, so it is not the instruction of Problem 3, and none of
-   the WebAssembly compiler flags tried (`--liftoff-only`, `--no-liftoff`, `--no-wasm-tier-up`,
-   `--wasm-lazy-compilation`, `--no-wasm-opt`) changes it. **Cause not yet found.**
-
-Not run: Node's own test suite (`make test`); `cctest` was built and not run.
+Not run yet: Node's own test suite (`make test`); `cctest` was built and not run. This build
+has no `Temporal` support (`configure` disables it when no Rust toolchain is on the path).
 
 ## Build
 
-GCC 15.2, Python 3.14, `make` (no `ninja`). Apply the three patches, then see
-[`build.sh`](build.sh):
+GCC 15.2, Python 3.14, `make` (no `ninja`). Apply the patches, then see
+[`build.sh`](build.sh) (the first, blunt variant):
 
     ./configure --prefix=$HOME/opt/node-v26.15.1 --v8-options="--no-regexp-simd"
     make -j8 && make install
