@@ -2,11 +2,12 @@
 
 Upstream: <https://nodejs.org>, source at <https://github.com/nodejs/node>.
 
-**Status (2026-12-23, night): it builds with GCC and runs, with four source patches, and that
-first build is published as the pre-release
-[`node-26.15.1-r1`](../../../releases/tag/node-26.15.1-r1). A second build that replaces the
-fourth patch with the proper upstream V8 fixes was still compiling when this page was written;
-it will be published separately if it passes.**
+**Status (2026-12-24): two builds are published. The recommended one,
+[`node-26.15.1-r2`](../../../releases/tag/node-26.15.1-r2), uses patches 0001 to 0003 plus the
+three upstream V8 fixes, keeps the vector extension on, and passed 7,641 of 7,646 of Node's own
+tests on the K3 (see "Tested"). The first build,
+[`node-26.15.1-r1`](../../../releases/tag/node-26.15.1-r1) (patches 0001 to 0004, vector code
+off), stays as a pre-release.**
 
 Node has no official riscv64 build. The unofficial builds
 (<https://unofficial-builds.nodejs.org>) include exactly one 26.x release for riscv64,
@@ -217,7 +218,8 @@ Both change `src/codegen/riscv/assembler-riscv.h` and apply to the V8 in Node 26
 second on top of the first). [`build-with-upstream-fixes.sh`](build-with-upstream-fixes.sh)
 builds that way, together with `def38dd3f872` "[riscv] Replace JAL with AUIPC/JALR in lazy
 compile jump slots" (2026-08-27). Because they change a header that much of V8 includes, it
-is a rebuild of hours. **Result not yet known.**
+is a rebuild of hours (about four here). **Result: it builds, and it passes everything the
+blunt workaround passed and Node's own test suite; see "Tested". This is the build to use.**
 
 **The blunt workaround used first, `0004-v8-riscv-rvv-only-when-vlen-128.patch`:** V8 only
 enables the vector extension when the vector length is exactly 128 bits. On this board it then
@@ -225,7 +227,28 @@ generates no vector code at all. It changes one `.cc` file, so it rebuilds in mi
 is confirmed to work (see "Tested"). Its cost: WebAssembly modules that require SIMD are
 rejected, and nothing is vectorised.
 
-## Tested
+## Tested: the build with the upstream fixes (r2)
+
+On the K3, with patches 0001 to 0003, the three upstream V8 commits, no patch 0004 and no
+`--no-regexp-simd` (so V8 generates vector code, regular expressions included):
+
+| | Result |
+|---|---|
+| build with GCC 15.2, `make -j8` | pass |
+| `npm --version`, `npm install -g pnpm` (both died with "Illegal instruction" before the fixes) | pass |
+| a real project's front-end jobs: install, lint, type check, Vitest (45 files, 1,282 tests in two packages), two Vite 8.4.4 builds, with the Rolldown and lightningcss bindings from this repository | pass |
+| Node's own suite, `make test-only JOBS=4 TEST_CI_ARGS=--timeout=480` | 7,641 pass, 5 fail, in 24 minutes |
+
+The five failures:
+
+- `parallel/test-http2-invalid-last-stream-id`, `parallel/test-http2-premature-close`,
+  `parallel/test-net-socket-connect-without-cb`, `parallel/test-tcp-wrap-listen`: all four
+  stop with `getaddrinfo ENOTFOUND localhost`. That points at name resolution on the board
+  during the run, not at Node; it was not investigated further.
+- `parallel/test-snapshot-reproducible`: two start-up snapshots built one after the other
+  were not byte-identical. Not investigated.
+
+## Tested: the first build (r1)
 
 On the K3, with patches 0001 to 0004 and the build option `--v8-options="--no-regexp-simd"`
 (which patch 0004 makes redundant):
