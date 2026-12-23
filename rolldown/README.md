@@ -7,7 +7,8 @@ platform and has none for riscv64: `@rolldown/binding-linux-riscv64-gnu` exists 
 a 0.0.0 placeholder, so Vite and Vitest stop with "Cannot find native binding". 1.5.1 is the
 version Vite 8.4.4 resolves.
 
-**Status: built and working in tests. No binary is published here yet.**
+**Status: built, working in tests, and published as the release
+[`rolldown-binding-1.5.1`](../../../releases/tag/rolldown-binding-1.5.1).**
 
 ## Source
 
@@ -44,5 +45,5 @@ explicit path, which is the simplest way to use a self-built binding:
 ## Tested
 
 With the Node.js build from [`../node/`](../node/) on the K3: Vitest 5.1.2 runs a small
-package (36 tests) and a React app (1,211 tests) through it. Vite's production build gets past
-bundling and then needs lightningcss (see [`../lightningcss/`](../lightningcss/)).
+package (36 tests) and a React app (1,236 tests) through it, and Vite 8.4.4 makes the app's
+production builds. The builds also need lightningcss (see [`../lightningcss/`](../lightningcss/)).

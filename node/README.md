@@ -2,9 +2,11 @@
 
 Upstream: <https://nodejs.org>, source at <https://github.com/nodejs/node>.
 
-**Status (2026-12-23, evening): it builds with GCC and runs, with four source patches. A
-second build that replaces the fourth patch with the proper upstream V8 fixes was still
-compiling when this page was written. No binary is published here yet.**
+**Status (2026-12-23, night): it builds with GCC and runs, with four source patches, and that
+first build is published as the pre-release
+[`node-26.15.1-r1`](../../../releases/tag/node-26.15.1-r1). A second build that replaces the
+fourth patch with the proper upstream V8 fixes was still compiling when this page was written;
+it will be published separately if it passes.**
 
 Node has no official riscv64 build. The unofficial builds
 (<https://unofficial-builds.nodejs.org>) include exactly one 26.x release for riscv64,
@@ -234,15 +236,15 @@ On the K3, with patches 0001 to 0004 and the build option `--v8-options="--no-re
 | `npm --version` (11.21.3), `npm install -g pnpm@12.27.0` | pass |
 | a project with pnpm 12: `pnpm install --frozen-lockfile`, ESLint, TypeScript, a plain Node build script | pass |
 | Vitest 5 on a small package (3 files, 36 tests), with the self-built [Rolldown](../rolldown/) binding | pass |
-| Vitest 5 on a React app (42 files): 1,211 tests pass, 35 skipped | pass, except 2 files that run a Vite build |
-| Vite 8 production build of that app | **fails**: lightningcss has no riscv64 binding either; [being built](../lightningcss/) |
+| Vitest 5 on a React app (41 files, 1,236 tests), with the self-built Rolldown and [lightningcss](../lightningcss/) bindings | pass |
+| Vite 8 production build of that app (two builds) | pass |
 
 Vite 8 and Vitest 5 need two native add-ons that publish nothing for riscv64, Rolldown and
 lightningcss; see their folders. Rolldown's WebAssembly fallback did not work as a substitute:
 Node died with "Illegal instruction" at an address holding zero bytes, which fits Problem 4 in
 the table at the top (a large Wasm module and a truncated jump), though that was not proven.
 
-Not run yet: Node's own test suite (`make test`); `cctest` was built and not run. This build
+Not run on this build: Node's own test suite (`make test`); `cctest` was built and not run. This build
 has no `Temporal` support (`configure` disables it when no Rust toolchain is on the path).
 
 ## Build

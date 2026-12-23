@@ -7,8 +7,8 @@ native binding per platform and none for riscv64 (`lightningcss-linux-riscv64-gn
 npm), so `vite build` stops with
 "Cannot find module '../lightningcss.linux-riscv64-gnu.node'".
 
-**Status: the build was still running when this page was written. Nothing is published or
-tested yet.**
+**Status: built, working in tests, and published as the release
+[`lightningcss-binding-1.33.0`](../../../releases/tag/lightningcss-binding-1.33.0).**
 
 ## Source
 
@@ -26,7 +26,14 @@ See [`build.sh`](build.sh):
     cargo build --release --locked -p lightningcss_node
     cp target/release/liblightningcss_node.so lightningcss.linux-riscv64-gnu.node
 
-The repository asks for Rust 1.96.0; Rust 1.100.1, already installed for Rolldown, was used.
+The repository asks for Rust 1.96.0; Rust 1.100.1, already installed for Rolldown, was used
+and compiled it with three warnings and no errors. About 15 minutes on the K3. Result: 10.7 MB.
+
+## Tested
+
+With the Node.js build from [`../node/`](../node/) and the [Rolldown](../rolldown/) binding on
+the K3: a React app's Vite 8.4.4 production builds complete (CSS minified through this
+binding), and the two of its Vitest files that run such a build pass.
 
 ## Using it
 

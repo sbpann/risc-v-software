@@ -13,9 +13,9 @@ exact build script, any patches, and notes on what was and was not tested.
 | [cloudflared](cloudflared/) | 2026.12.2 | none | no | static, pure Go | |
 | [Forgejo runner](forgejo-runner/) | 13.3.0 | none | no | static, pure Go | built, not yet run against a server |
 | [SQLite CLI](sqlite/) | 3.55.0 | none | no | dynamic (glibc) | |
-| [Node.js](node/) | 26.15.1 | unofficial builds stop at 26.0.0 | **yes, 4 patches** (or 3 plus upstream V8 fixes) | dynamic | builds with GCC, runs npm, pnpm, Vitest; no binary published yet; see the folder |
-| [Rolldown binding](rolldown/) | 1.5.1 | none | no | dynamic (Rust) | for Vite 8 / Vitest 5; no binary published yet |
-| [lightningcss binding](lightningcss/) | 1.33.0 | none | no | dynamic (Rust) | for Vite 8 builds; build in progress |
+| [Node.js](node/) | 26.15.1 | unofficial builds stop at 26.0.0 | **yes, 4 patches** | dynamic | pre-release; a build with the upstream V8 fixes instead of patch 4 is in progress |
+| [Rolldown binding](rolldown/) | 1.5.1 | none | no | dynamic (Rust) | for Vite 8.4.4 / Vitest 5 |
+| [lightningcss binding](lightningcss/) | 1.33.0 | none | no | dynamic (Rust) | for Vite 8 production builds |
 
 ## Read this before using a binary
 
@@ -29,8 +29,9 @@ exact build script, any patches, and notes on what was and was not tested.
   the RVA23 profile by default. The pure-Go binaries (cloudflared, Forgejo runner) use Go's
   default RISC-V baseline and should run on any 64-bit RISC-V Linux. Binaries with C code built
   by the system compiler (Forgejo's SQLite part, the SQLite CLI) are marked as using the bit
-  manipulation and vector extensions and **may not run on older `rv64gc`-only boards**. Only
-  the K3 was tested.
+  manipulation and vector extensions and **may not run on older `rv64gc`-only boards**. Node.js
+  and the two Rust bindings were compiled for `rv64gc` themselves but link the system's C
+  runtime, which carries the same marking; treat them the same way. Only the K3 was tested.
 
 ## Build machine
 
