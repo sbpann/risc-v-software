@@ -13,7 +13,7 @@ exact build script, any patches, and notes on what was and was not tested.
 | [cloudflared](cloudflared/) | 2026.12.2 | none | no | static, pure Go | |
 | [Forgejo runner](forgejo-runner/) | 13.3.0 | none | no | static, pure Go | built, not yet run against a server |
 | [SQLite CLI](sqlite/) | 3.55.0 | none | no | dynamic (glibc) | |
-| [Node.js](node/) | 26.15.1 | unofficial builds stop at 26.0.0 | **yes, 2 small patches** | dynamic | does not compile unpatched; see the folder |
+| [Node.js](node/) | 26.15.1 | unofficial builds stop at 26.0.0 | **yes, 3 small patches** | dynamic | does not build unpatched with GCC; no binary yet; see the folder |
 
 ## Read this before using a binary
 
@@ -35,7 +35,7 @@ exact build script, any patches, and notes on what was and was not tested.
 | | |
 |---|---|
 | Board | SpacemiT K3 (8 × X100 + 8 × A100 cores; builds ran on the X100 cores), 32 GB memory |
-| System | Bianbu 4.0.9 (Ubuntu-based), kernel 6.18, glibc 2.43 |
+| System | Bianbu 4.0.9 (based on Ubuntu 26.04), kernel 6.18, glibc 2.43 |
 | C/C++ compiler | GCC 15.2 |
 | Go | the official `linux-riscv64` toolchains from go.dev, the version each project's `go.mod` names |
 | Date | December 2026 |

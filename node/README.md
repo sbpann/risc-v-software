@@ -14,14 +14,19 @@ dies with "Illegal instruction"; the cause was not investigated.
 
 ## Source
 
-Official archive, with two patches (below):
+Official archive, with three patches (below):
 
     https://nodejs.org/dist/v26.15.1/node-v26.15.1.tar.xz
 
 checked against the release's `SHASUMS256.txt` (its GPG signature was not checked).
 Bundled V8 14.6.202.34-node.59, bundled Highway 1.3.0.
 
-## Unpatched, it does not compile on riscv64
+## Unpatched, it does not build on riscv64 with GCC
+
+There are two separate problems: two compile errors with one cause (Highway), and one link
+error with another (a template that is never instantiated explicitly).
+
+### Problem 1: two compile errors in V8's use of Highway
 
 `./configure && make -j8` with GCC 15.2 stops in V8, first here:
 
@@ -36,7 +41,7 @@ and, once that is patched, a second time here:
     ../deps/v8/src/strings/string-hasher.cc:82:38: error: no matching function for call to
       'Set(hwy::N_SCALAR::FixedTag<short unsigned int, 8>&, uint16_t)'
 
-### Cause
+#### Cause
 
 1. Node's `common.gypi` compiles riscv64 with `-march=rv64gc`: no vector extension.
 2. With no vector instructions available, Highway selects its scalar target
@@ -63,6 +68,32 @@ This is probably why the unofficial riscv64 builds stop at v26.0.0, but that was
 Also not verified: which V8 change introduced the two functions, and whether V8's or Node's
 main branch already fixes this. **Check both before reporting it upstream.**
 
+### Problem 2: a link error in V8's RISC-V code generator
+
+After all of V8 has compiled, linking V8's snapshot tool fails:
+
+    ld: .../deps/v8/src/maglev/riscv/maglev-ir-riscv.o: in function
+      `v8::internal::maglev::Float64Min::GenerateCode(...)':
+    maglev-ir-riscv.cc: undefined reference to `void v8::internal::MacroAssembler::
+      FloatMinMaxHelper<double>(FPURegister, FPURegister, FPURegister, MaxMinKind)'
+    (and the same for Float64Max::GenerateCode)
+    collect2: error: ld returned 1 exit status
+    make[1]: *** [tools/v8_gypfiles/mksnapshot.target.mk:272: .../out/Release/mksnapshot] Error 1
+
+#### Cause
+
+`MacroAssembler::FloatMinMaxHelper<F_TYPE>` is a member template that is declared in
+`src/codegen/riscv/macro-assembler-riscv.h` but defined in `macro-assembler-riscv.cc`. That
+file uses it four times (`Float32Max`, `Float32Min`, `Float64Max`, `Float64Min`), and
+`src/maglev/riscv/maglev-ir-riscv.cc` calls `FloatMinMaxHelper<double>` directly. Nothing
+instantiates the template explicitly, so the second file relies on the first one happening to
+emit an out-of-line copy. GCC 15.2 inlined all four uses and emitted none: `nm` on
+`macro-assembler-riscv.o` shows no `FloatMinMaxHelper` symbol at all. Presumably clang, which
+upstream builds V8 with, emits one; that was not checked.
+
+This is independent of Problem 1: it would affect a GCC build of V8 for riscv64 whether or
+not vectors are enabled, and it only shows at link time, after hours of compiling.
+
 ## The patches
 
 In [`patches/`](patches/), made against v26.15.1; apply from the top of the Node source tree
@@ -74,12 +105,19 @@ with `patch -p0`:
 - `0002-v8-string-hasher-scalar-highway.patch`: when `HWY_TARGET == HWY_SCALAR`,
   `IsOnly8BitSIMD` skips its vector loop; its own character loop below then covers the string.
 
-Both files compile with the patches. Cost: with `-march=rv64gc` there are no vector
+- `0003-v8-riscv-floatminmaxhelper-instantiation.patch`: two explicit instantiation
+  definitions of `MacroAssembler::FloatMinMaxHelper`, for `float` and `double`, in
+  `macro-assembler-riscv.cc` right after the template's definition. Other correct fixes would
+  be to move the definition into the header, or to have maglev call the existing non-template
+  wrappers `Float64Min` / `Float64Max`. **Not yet confirmed: the build had not reached that
+  link again when this page was last updated.**
+
+Both files of patches 0001 and 0002 compile with the patches. Cost of those two: with `-march=rv64gc` there are no vector
 instructions in the binary anyway, so nothing real is lost against what that configuration
 could deliver. What is not gained is the speed of a vector-enabled build for these two
 operations (`JSON.stringify` of long strings, and one string check).
 
-Other ways to fix it, not tried:
+Other ways to fix Problem 1, not tried:
 
 1. V8: use Highway's capped or scalable tags instead of fixed lane counts, so the same code
    works on the scalar target and with RVV.

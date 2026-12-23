@@ -1,0 +1,17 @@
+--- deps/v8/src/codegen/riscv/macro-assembler-riscv.cc.orig
++++ deps/v8/src/codegen/riscv/macro-assembler-riscv.cc
+@@ -7245,6 +7245,14 @@
+   bind(&done);
+ }
+ 
++// Local patch for the riscv64 GCC build: this template is defined in this file but
++// also called from maglev-ir-riscv.cc. Without explicit instantiations GCC inlines the
++// uses below and emits no symbol, and the link of mksnapshot fails.
++template void MacroAssembler::FloatMinMaxHelper<float>(FPURegister, FPURegister,
++                                                       FPURegister, MaxMinKind);
++template void MacroAssembler::FloatMinMaxHelper<double>(FPURegister, FPURegister,
++                                                        FPURegister, MaxMinKind);
++
+ void MacroAssembler::Float32Max(FPURegister dst, FPURegister src1,
+                                 FPURegister src2) {
+   ASM_CODE_COMMENT(this);
