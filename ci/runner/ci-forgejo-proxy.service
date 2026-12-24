@@ -1,0 +1,6 @@
+[Unit]
+Description=Forgejo HTTP for CI job containers (proxy)
+Requires=ci-forgejo-proxy.socket
+After=ci-forgejo-proxy.socket
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:3000

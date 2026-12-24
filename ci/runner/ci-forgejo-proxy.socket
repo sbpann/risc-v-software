@@ -1,0 +1,7 @@
+[Unit]
+Description=Forgejo HTTP for CI job containers (10.203.0.1:3000 -> 127.0.0.1:3000)
+[Socket]
+ListenStream=10.203.0.1:3000
+FreeBind=true
+[Install]
+WantedBy=sockets.target

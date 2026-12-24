@@ -11,11 +11,17 @@ exact build script, any patches, and notes on what was and was not tested.
 |---|---|---|---|---|---|
 | [Forgejo](forgejo/) | 17.0.2 | none (amd64, arm64, arm-6 only) | no | static | with SQLite |
 | [cloudflared](cloudflared/) | 2026.12.2 | none | no | static, pure Go | |
-| [Forgejo runner](forgejo-runner/) | 13.3.0 | none | no | static, pure Go | built, not yet run against a server |
+| [Forgejo runner](forgejo-runner/) | 13.3.0 | none | no | static, pure Go | runs a whole CI workflow, see [ci/](ci/) |
 | [SQLite CLI](sqlite/) | 3.55.0 | none | no | dynamic (glibc) | |
-| [Node.js](node/) | 26.15.1 | unofficial builds stop at 26.0.0 | **yes, 4 patches** | dynamic | pre-release; a build with the upstream V8 fixes instead of patch 4 is in progress |
+| [Node.js](node/) | 26.15.1 | unofficial builds stop at 26.0.0 | **yes, 3 patches + 3 upstream V8 commits** | dynamic | release `r2`; 7,641 of 7,646 of Node's own tests pass |
 | [Rolldown binding](rolldown/) | 1.5.1 | none | no | dynamic (Rust) | for Vite 8.4.4 / Vitest 5 |
 | [lightningcss binding](lightningcss/) | 1.33.0 | none | no | dynamic (Rust) | for Vite 8 production builds |
+| [Trivy](trivy/) | 0.77.0 | none | no | static, pure Go | `trivy config` tested |
+| [Terraform providers google, google-beta](terraform-provider-google/) | 8.11.0, 8.12.0 | none | no | static, pure Go | tested with mocked `terraform test` only |
+| [Terraform](terraform/) | 1.16.7 | none | no | static, pure Go | **recipe only, no binary** (licence) |
+
+And a worked example of using them together: **[a whole CI workflow on riscv64](ci/)** (runner,
+job images, Python wheels, a Firestore emulator, and building linux/amd64 images without an emulator).
 
 ## Read this before using a binary
 

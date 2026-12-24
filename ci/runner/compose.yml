@@ -1,0 +1,61 @@
+# CI on the board (riscv64), beside the laptop runner. Same rules as the CI spec, section 3:
+# a dedicated privileged Docker daemon with no host path and no published port; the runner
+# reaches it over an internal network with TLS and never touches the host Docker socket.
+name: ci
+services:
+  runner:
+    # No official riscv64 runner image: the self-built static binary runs in a bare Alpine.
+    image: alpine:3.22@sha256:83dbecfdac58e324392811b60f0810be7f05f8ba16c8ab27fbd2fc71b7c3f680
+    container_name: forgejo-runner-riscv64
+    restart: unless-stopped
+    user: "1000:1000"
+    working_dir: /data
+    environment:
+      DOCKER_HOST: tcp://docker:2376
+      DOCKER_TLS_VERIFY: "1"
+      DOCKER_CERT_PATH: /certs/client
+      HOME: /data
+    volumes:
+      - ./runner:/data
+      - /path/to/forgejo-runner-13.3.0-linux-riscv64:/usr/local/bin/forgejo-runner:ro
+      - type: volume
+        source: ci-docker-certs
+        target: /certs/client
+        read_only: true
+        volume:
+          subpath: client
+    extra_hosts:
+      - "forgejo:10.203.0.1"   # the proxy on the host (ci-forgejo-proxy.socket)
+    networks: [ci, fixed]
+    command: forgejo-runner daemon --config config.yml
+
+  ci-docker:
+    # Same tag and index digest as the laptop; the index includes linux/riscv64.
+    image: docker:29.10.1-dind@sha256:637dfe00c0d4978768f4037864ecf8cb35f7a7ca6125f588fda21846f324141f
+    container_name: ci-docker
+    restart: unless-stopped
+    privileged: true
+    environment:
+      DOCKER_TLS_CERTDIR: /certs
+    volumes:
+      - ci-docker-certs:/certs
+      - ci-docker-data:/var/lib/docker
+    networks:
+      ci:
+        aliases: [docker]
+      fixed:
+        ipv4_address: 10.203.0.3
+
+volumes:
+  ci-docker-certs:
+  ci-docker-data:
+
+networks:
+  ci:
+    internal: true
+  fixed:
+    name: forgejo-fixed
+    ipam:
+      config:
+        - subnet: 10.203.0.0/29
+          gateway: 10.203.0.1
