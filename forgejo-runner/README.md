@@ -35,8 +35,11 @@ A few minutes on the K3. No patches.
 
 ## Tested
 
-**Only that it starts and reports its version.** It has not yet been registered with a Forgejo
-server or run a job. Treat it as a build that compiles, not as one that is known to work.
+**It runs real jobs.** Registered with Forgejo 17.0.2 under its own label, with a dedicated
+`docker:dind` daemon, it ran a whole CI workflow of 13 jobs (Go, Python, a Node front end,
+Terraform, scans, a service container, Docker builds) on a push and on a pull request, two jobs
+at a time. The setup is in [`../ci/`](../ci/). Not tested: the host and LXC back ends, the
+cache server, and long uptimes.
 
 Keep in mind that a runner on riscv64 also needs riscv64 job images, and many common ones
 (Node, the uv Python image, Terraform, Trivy) have none yet.
