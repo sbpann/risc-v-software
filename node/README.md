@@ -20,7 +20,25 @@ without the fix. Arch Linux RISC-V's `nodejs` package
 (<https://github.com/felixonmars/archriscv-packages/tree/master/nodejs>) backports those fixes,
 and reading it is what showed this. No new bug report is needed for the crash. What may still
 be unreported is that **Node 26 does not build with GCC on riscv64** (Problems 1 and 2
-below): Arch builds with clang and does not meet them.
+below). Arch's package sets `CC=/usr/bin/clang` and `CXX=/usr/bin/clang++`, so it would not
+meet them if they are specific to GCC; that clang avoids them was not tested here. See
+"What Arch's package does" below for what was and was not taken from it.
+
+## What Arch's package does, and what this build took from it
+
+Read from its `riscv64.patch` on 2026-12-24 (the package may have changed since).
+
+| In Arch's package | Used here? |
+|---|---|
+| V8 commits `634bfd45341b`, `cac8aa44a153` (RVV lmul) and `def38dd3f872` (Wasm lazy-compile jumps) | yes, the same three commits, taken from V8's repository |
+| `CC`/`CXX` set to clang. Its comment links <https://github.com/riscv-forks/electron/issues/7>, a WebAssembly error with Node 23; it does not mention the GCC build failures described on this page | no: GCC 15.2 |
+| `hwy-broken-rvv.diff`: defines `HWY_BROKEN_TARGETS=HWY_RVV` for riscv64 in `tools/v8_gypfiles/highway.gyp` | no. It touches the same area as patches 0001 and 0002; whether it alone lets GCC build was not tested |
+| `v8-debug-source-position.patch` (a change in V8's `src/codegen/compiler.cc`) | no |
+| `wasm-simd-skip.patch`, WPT workers cut from 10 to 2 (test suite only) | no |
+| removes `test/parallel/test-snapshot-reproducible.js` (<https://github.com/nodejs/node/issues/63914>) and `test/wasi/test-wasi-pthread.js` (<https://github.com/nodejs/node/issues/59146>) | no; the first one fails here too, see "Tested" |
+| tests run as `make test-only JOBS=2 TEST_CI_ARGS=--timeout=480` | same timeout, `JOBS=4` |
+
+Patches 0001 to 0004 on this page are not from Arch.
 
 | # | Shows up as | Where | Cause | Handled here by | Upstream |
 |---|---|---|---|---|---|
@@ -67,7 +85,8 @@ and, once that is patched, a second time here:
    But Highway marks that target broken for every GCC older than 16
    (`HWY_BROKEN_EMU128` in `hwy/detect_targets.h`, citing GCC bug 106322 and a later issue) and
    then selects `HWY_SCALAR` (`hwy::N_SCALAR`), in which a vector has exactly one lane. **So
-   this is specific to GCC**; with clang the code compiles, which is how Arch builds it.
+   this is specific to GCC** older than 16. Arch builds with clang; that the code compiles with
+   clang was not tested here.
 3. Two V8 functions ask for a vector with a fixed number of lanes and have no fallback for
    that target.
 
@@ -243,10 +262,16 @@ The five failures:
 
 - `parallel/test-http2-invalid-last-stream-id`, `parallel/test-http2-premature-close`,
   `parallel/test-net-socket-connect-without-cb`, `parallel/test-tcp-wrap-listen`: all four
-  stop with `getaddrinfo ENOTFOUND localhost`. That points at name resolution on the board
-  during the run, not at Node; it was not investigated further.
+  stop with `getaddrinfo ENOTFOUND localhost`. Cause found afterwards: the board's `/etc/hosts`
+  has `::1 ip6-localhost ip6-loopback` but no `::1 localhost`, and on this build
+  `dns.lookup('localhost', {family: 6})` gives `ENOTFOUND`. So these are the board's
+  configuration, not Node. They were not rerun with the entry added.
 - `parallel/test-snapshot-reproducible`: two start-up snapshots built one after the other
-  were not byte-identical. Not investigated.
+  were not byte-identical. This is a known Node issue, not specific to RISC-V:
+  <https://github.com/nodejs/node/issues/63914> ("fails when ASLR is enabled"); Arch's
+  package removes the test for that reason.
+
+So none of the five points at this build.
 
 ## Tested: the first build (r1)
 
